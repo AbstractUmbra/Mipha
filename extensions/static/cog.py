@@ -38,7 +38,7 @@ DB_SCHEMA_FILE = pathlib.Path(__file__).parent / "schema.sql"
 RAID_DAYS = (1, 3, 4)  # tues, thurs, fri
 MOUNT_FARM_DAYS = (1,)  # tues
 SAVAGE_DAYS = (3, 4)  # thurs, fri
-SAVAGE_ENABLED: bool = False
+SAVAGE_ENABLED: bool = True
 MOUNT_FARM_ENABLED: bool = True
 
 ALEX_OFF_WEEK_START: datetime.date = datetime.date(2026, 9, 29)
@@ -397,7 +397,7 @@ class Static(commands.Cog):
 
         return ret
 
-    @tasks.loop(time=datetime.time(hour=0, tzinfo=zoneinfo.ZoneInfo("Europe/London")))
+    @tasks.loop(time=datetime.time(hour=12, tzinfo=zoneinfo.ZoneInfo("Europe/London")))
     async def post_raid_times(self, *, force: bool = False) -> None:
         if not SAVAGE_ENABLED and not MOUNT_FARM_ENABLED:
             LOGGER.warning("[Static] -> [Event Loop] :: Nothing enabled, early exiting.")
