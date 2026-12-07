@@ -10,7 +10,6 @@ import asyncio
 import datetime
 import logging
 import pathlib
-import secrets
 import traceback
 from collections import Counter, deque
 from logging.handlers import RotatingFileHandler
@@ -40,7 +39,7 @@ from utilities.prefix import callable_prefix as _callable_prefix
 from utilities.shared.async_config import Config
 from utilities.shared.db import db_init
 from utilities.shared.formats import to_json
-from utilities.shared.paste import CreatePasteInput, Paste, create_paste
+from utilities.shared.paste import OpenGistFile, create_gist
 from utilities.shared.timezones import TimezoneHandler
 
 if TYPE_CHECKING:
@@ -159,16 +158,21 @@ class MiphaCommandTree(app_commands.CommandTree):
         trace = traceback.format_exception(exc_type, exc, tb)
         clean = "".join(trace)
         if len(clean) >= 2000:
-            password = secrets.token_urlsafe(16)
-            paste = await interaction.client.create_paste(
-                contents=[CreatePasteInput("Inner error", "python", clean)],
-                title="CommandTree Error",
-                password=password,
-            )
-            e.description = (
-                f"Error was too long to send in a codeblock, so I have pasted it [here]({paste})."
-                f"\nThe password is `{password}`."
-            )
+            token = interaction.client.config.get("tokens", {}).get("paste")
+            if token:
+                paste = await create_gist(
+                    visibility="private",
+                    files=[OpenGistFile("Inner error.py", clean)],
+                    title="CommandTree Error",
+                    session=interaction.client.session,
+                    api_token=token,
+                )
+                e.description = f"Error was too long to send in a codeblock, so I have pasted it [here]({paste})."
+            else:
+                interaction.client.log_handler.error(
+                    "[CommandTree] :: {Error} -> Failing to log and paste the error, here it is: %s", error
+                )
+                e.description = "Error logged to log handler."
         else:
             e.description = f"```py\n{clean}\n```"
         e.timestamp = datetime.datetime.now(datetime.UTC)
@@ -248,7 +252,7 @@ class LogHandler:
             self.log.removeHandler(hdlr)
 
 
-class Mipha(commands.Bot):  # ruff: ignore[too-many-public-methods]
+class Mipha(commands.Bot):
     """Mipha's bot class."""
 
     log_handler: LogHandler
@@ -558,28 +562,6 @@ class Mipha(commands.Bot):  # ruff: ignore[too-many-public-methods]
         """When the bot joins a guild."""
         if guild.id in self._blacklist_data:
             await guild.leave()
-
-    async def create_paste(
-        self,
-        *,
-        contents: list[CreatePasteInput],
-        title: str,
-        password: str | None = None,
-        expires: datetime.datetime | None = None,
-    ) -> Paste:
-        token = self.config.get("tokens", {}).get("paste")
-        if not token:
-            raise RuntimeError("No paste token set in the config.")
-        paste, paste_expires = await create_paste(
-            title=title,
-            contents=contents,
-            password=password,
-            expiry=expires,
-            session=self.session,
-            api_token=token,
-        )
-
-        return Paste(paste, paste_expires)
 
     async def start(self) -> None:
         try:

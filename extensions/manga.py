@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import datetime
 import logging
-import secrets
 import traceback
 from textwrap import shorten
 from typing import TYPE_CHECKING
@@ -21,7 +20,7 @@ from discord.utils import as_chunks
 from hondana.query import FeedOrderQuery, MangaListOrderQuery, Order
 
 from utilities.shared import formats
-from utilities.shared.paste import CreatePasteInput
+from utilities.shared.paste import OpenGistFile, create_gist
 from utilities.shared.ui import BaseView
 
 if TYPE_CHECKING:
@@ -333,18 +332,23 @@ class MangaCog(commands.Cog, name="Manga"):
 
         clean = fmt + to_send
         if len(clean) >= 2000:
-            password = secrets.token_urlsafe(16)
+            token = self.bot.config.get("tokens", {}).get("paste")
             expires = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1)
-            paste = await self.bot.create_paste(
-                contents=[CreatePasteInput("Manga feed error", "python", clean)],
-                title="Manga feed error",
-                password=password,
-                expires=expires,
-            )
-            clean = (
-                f"Error was too long to send in a codeblock, so I have pasted it [here]({paste})."
-                f"\nThe password is {password} and it expires at {discord.utils.format_dt(expires, 'F')}."
-            )
+            if token:
+                paste = await create_gist(
+                    files=[OpenGistFile("Manga feed error.py", clean)],
+                    title="Manga feed error",
+                    expiry=expires,
+                    session=self.bot.session,
+                    api_token=token,
+                )
+                clean = (
+                    f"Error was too long to send in a codeblock, so I have pasted it [here]({paste})."
+                    f"\nIt expires at {discord.utils.format_dt(expires, 'F')}."
+                )
+            else:
+                self.bot.log_handler.error("[Manga] :: {Loop} -> Unable to post error to paste, here it is: %s", clean)
+                clean = "Error was too long to send in a codeblock, so I have logged it to the log file."
 
         await self.webhook.send(clean, allowed_mentions=discord.AllowedMentions(users=True))
 

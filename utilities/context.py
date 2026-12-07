@@ -16,7 +16,7 @@ import discord
 from discord.ext import commands
 from discord.utils import MISSING
 
-from .shared.paste import CreatePasteInput
+from .shared.paste import OpenGistFile, create_gist
 from .shared.ui import BaseView, ConfirmationView, SelfDeleteView
 
 if TYPE_CHECKING:
@@ -361,18 +361,18 @@ class Context[CogT_co: commands.Cog](commands.Context["Mipha"]):
     ) -> discord.Message | None:
         content = str(content) if content is not None else None
         if (paste and content) or (content and len(content) >= 2000):
-            password = secrets.token_urlsafe(10)
-            paste_url = await self.bot.create_paste(
-                contents=[CreatePasteInput("Content too long...", "txt", content)],
-                title="Mipha Created Paste",
-                password=password,
-                expires=(datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=2)),
-            )
-
-            content = (
-                f"Sorry, the output was too large but I posted it to a paste for you here: {paste_url}.\n"
-                f"Password is: `{password}`."
-            )
+            token = self.bot.config.get("tokens", {}).get("paste")
+            if token:
+                gist = await create_gist(
+                    files=[OpenGistFile("Content too long....txt", content)],
+                    title="Mipha Created Paste",
+                    expiry=(datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=2)),
+                    session=self.bot.session,
+                    api_token=token,
+                )
+                content = f"Sorry, the output was too large but I posted it to a paste for you here: {gist.url}."
+            else:
+                content = "Sorry, the output was too long to send on Discord by any means."
 
         if not view:
             view = SelfDeleteView(author_id=self.author.id)
